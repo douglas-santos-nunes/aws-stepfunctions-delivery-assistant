@@ -1,0 +1,13 @@
+{
+  "name": "aws-stepfunctions-delivery-assistant",
+  "version": "1.0.0",
+  "description": "Assistente simples de delivery orquestrado com AWS Step Functions",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

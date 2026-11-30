@@ -1,0 +1,8 @@
+{
+  "pedidoId": "PED-1004",
+  "cliente": { "nome": "Diego" },
+  "restauranteId": "lanchonete-24h",
+  "itens": [{ "codigo": "LN-XBG", "quantidade": 12 }],
+  "endereco": { "rua": "Rua do Comércio, 45", "distanciaKm": 5 },
+  "pagamento": { "metodo": "cartao" }
+}

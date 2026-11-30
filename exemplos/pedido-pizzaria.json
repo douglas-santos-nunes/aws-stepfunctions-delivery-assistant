@@ -1,0 +1,11 @@
+{
+  "pedidoId": "PED-1005",
+  "cliente": { "nome": "Eduarda" },
+  "restauranteId": "pizzaria-bella",
+  "itens": [
+    { "codigo": "PZ-CAL", "quantidade": 1 },
+    { "codigo": "REF-LAT", "quantidade": 2 }
+  ],
+  "endereco": { "rua": "Rua Augusta, 900", "distanciaKm": 1.8 },
+  "pagamento": { "metodo": "cartao" }
+}

@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Assistente simples de delivery orquestrado com AWS Step Functions
+
+Parameters:
+  EmailNotificacao:
+    Type: String
+    Default: ''
+    Description: (Opcional) e-mail que vai receber as notificações dos pedidos. Confirme a inscrição pelo link que a AWS enviar.
+
+Conditions:
+  TemEmail: !Not [!Equals [!Ref EmailNotificacao, '']]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    CodeUri: src/
+    MemorySize: 128
+    Timeout: 10
+
+Resources:
+  ValidarPedidoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: validar-pedido.handler
+
+  VerificarRestauranteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: verificar-restaurante.handler
+
+  CalcularEntregaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: calcular-entrega.handler
+
+  ProcessarPagamentoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: processar-pagamento.handler
+
+  AtribuirEntregadorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: atribuir-entregador.handler
+
+  NotificacoesTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Delivery
+
+  AssinaturaEmail:
+    Type: AWS::SNS::Subscription
+    Condition: TemEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref EmailNotificacao
+      TopicArn: !Ref NotificacoesTopic
+
+  DeliveryStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: delivery-assistente
+      Type: STANDARD
+      DefinitionUri: statemachine/delivery.asl.json
+      DefinitionSubstitutions:
+        ValidarPedidoFunctionArn: !GetAtt ValidarPedidoFunction.Arn
+        VerificarRestauranteFunctionArn: !GetAtt VerificarRestauranteFunction.Arn
+        CalcularEntregaFunctionArn: !GetAtt CalcularEntregaFunction.Arn
+        ProcessarPagamentoFunctionArn: !GetAtt ProcessarPagamentoFunction.Arn
+        AtribuirEntregadorFunctionArn: !GetAtt AtribuirEntregadorFunction.Arn
+        NotificacoesTopicArn: !Ref NotificacoesTopic
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ValidarPedidoFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref VerificarRestauranteFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref CalcularEntregaFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ProcessarPagamentoFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref AtribuirEntregadorFunction
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt NotificacoesTopic.TopicName
+
+Outputs:
+  StateMachineArn:
+    Description: ARN da máquina de estados (use para iniciar execuções)
+    Value: !Ref DeliveryStateMachine
+  NotificacoesTopicArn:
+    Description: Tópico SNS das notificações
+    Value: !Ref NotificacoesTopic

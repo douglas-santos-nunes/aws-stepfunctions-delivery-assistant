@@ -1,0 +1,8 @@
+{
+  "pedidoId": "PED-1003",
+  "cliente": { "nome": "Carla" },
+  "restauranteId": "lanchonete-24h",
+  "itens": [{ "codigo": "LN-SUC", "quantidade": 2 }],
+  "endereco": { "rua": "Estrada Velha, km 30", "distanciaKm": 22 },
+  "pagamento": { "metodo": "dinheiro", "trocoPara": 50 }
+}

@@ -1,0 +1,8 @@
+{
+  "pedidoId": "PED-1002",
+  "cliente": { "nome": "Bruno" },
+  "restauranteId": "lanchonete-24h",
+  "itens": [{ "codigo": "PZ-MUS", "quantidade": 1 }],
+  "endereco": { "rua": "Av. Brasil, 500", "distanciaKm": 2 },
+  "pagamento": { "metodo": "pix" }
+}

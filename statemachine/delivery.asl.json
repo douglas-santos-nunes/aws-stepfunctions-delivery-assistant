@@ -1,0 +1,159 @@
+{
+  "Comment": "Assistente de delivery: valida o pedido, confere o restaurante, calcula a entrega, cobra, aguarda o preparo e despacha.",
+  "StartAt": "ValidarPedido",
+  "States": {
+    "ValidarPedido": {
+      "Type": "Task",
+      "Resource": "${ValidarPedidoFunctionArn}",
+      "ResultPath": "$.validacao",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        { "ErrorEquals": ["PedidoInvalido"], "ResultPath": "$.erro", "Next": "ExtrairMotivo" }
+      ],
+      "Next": "VerificarRestaurante"
+    },
+    "VerificarRestaurante": {
+      "Type": "Task",
+      "Resource": "${VerificarRestauranteFunctionArn}",
+      "ResultPath": "$.restaurante",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "RestauranteAberto?"
+    },
+    "RestauranteAberto?": {
+      "Type": "Choice",
+      "Choices": [
+        { "Variable": "$.restaurante.aberto", "BooleanEquals": true, "Next": "CalcularEntrega" }
+      ],
+      "Default": "RestauranteFechado"
+    },
+    "RestauranteFechado": {
+      "Type": "Pass",
+      "Parameters": {
+        "detalhe": {
+          "errorMessage.$": "States.Format('{} está fechado agora. Horário de funcionamento: {}.', $.restaurante.nome, $.restaurante.horario)"
+        }
+      },
+      "ResultPath": "$.falha",
+      "Next": "NotificarFalha"
+    },
+    "CalcularEntrega": {
+      "Type": "Task",
+      "Resource": "${CalcularEntregaFunctionArn}",
+      "ResultPath": "$.entrega",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        { "ErrorEquals": ["ForaDaAreaDeEntrega"], "ResultPath": "$.erro", "Next": "ExtrairMotivo" }
+      ],
+      "Next": "ProcessarPagamento"
+    },
+    "ProcessarPagamento": {
+      "Type": "Task",
+      "Resource": "${ProcessarPagamentoFunctionArn}",
+      "ResultPath": "$.pagamentoResultado",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        { "ErrorEquals": ["PagamentoRecusado"], "ResultPath": "$.erro", "Next": "ExtrairMotivo" }
+      ],
+      "Next": "PrepararPedido"
+    },
+    "PrepararPedido": {
+      "Comment": "Simula o tempo de preparo na cozinha.",
+      "Type": "Wait",
+      "SecondsPath": "$.restaurante.tempoPreparoSegundos",
+      "Next": "AtribuirEntregador"
+    },
+    "AtribuirEntregador": {
+      "Type": "Task",
+      "Resource": "${AtribuirEntregadorFunctionArn}",
+      "ResultPath": "$.entregador",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "NotificarCliente"
+    },
+    "NotificarCliente": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${NotificacoesTopicArn}",
+        "Subject": "Seu pedido saiu para entrega",
+        "Message.$": "States.Format('Pedido {} confirmado! {} ({}) saiu com seu pedido de {}. Total: {}. Previsão de chegada: {} min.', $.pedidoId, $.entregador.nome, $.entregador.veiculo, $.restaurante.nome, $.pagamentoResultado.totalFormatado, $.entrega.tempoEstimadoMin)"
+      },
+      "ResultPath": null,
+      "Next": "ResumoDoPedido"
+    },
+    "ResumoDoPedido": {
+      "Type": "Pass",
+      "Parameters": {
+        "pedidoId.$": "$.pedidoId",
+        "status": "SAIU_PARA_ENTREGA",
+        "restaurante.$": "$.restaurante.nome",
+        "itens.$": "$.validacao.itens",
+        "taxaEntregaCentavos.$": "$.entrega.taxaCentavos",
+        "total.$": "$.pagamentoResultado.totalFormatado",
+        "pagamento.$": "$.pagamentoResultado.status",
+        "entregador.$": "$.entregador",
+        "previsaoMin.$": "$.entrega.tempoEstimadoMin"
+      },
+      "End": true
+    },
+    "ExtrairMotivo": {
+      "Comment": "O Cause de um erro de Lambda chega como texto JSON; aqui ele vira objeto para lermos a mensagem.",
+      "Type": "Pass",
+      "Parameters": {
+        "detalhe.$": "States.StringToJson($.erro.Cause)"
+      },
+      "ResultPath": "$.falha",
+      "Next": "NotificarFalha"
+    },
+    "NotificarFalha": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${NotificacoesTopicArn}",
+        "Subject": "Seu pedido foi cancelado",
+        "Message.$": "States.Format('Pedido {} cancelado: {}', $.pedidoId, $.falha.detalhe.errorMessage)"
+      },
+      "ResultPath": null,
+      "Next": "PedidoCancelado"
+    },
+    "PedidoCancelado": {
+      "Type": "Fail",
+      "Error": "PedidoCancelado",
+      "Cause": "O pedido não foi concluído. O motivo foi enviado na notificação ao cliente."
+    }
+  }
+}

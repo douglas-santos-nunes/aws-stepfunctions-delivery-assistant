@@ -1,0 +1,11 @@
+{
+  "pedidoId": "PED-1001",
+  "cliente": { "nome": "Ana", "telefone": "+55 11 99999-0000" },
+  "restauranteId": "lanchonete-24h",
+  "itens": [
+    { "codigo": "LN-XBG", "quantidade": 2 },
+    { "codigo": "LN-BAT", "quantidade": 1 }
+  ],
+  "endereco": { "rua": "Rua das Flores, 123", "bairro": "Centro", "distanciaKm": 3.5 },
+  "pagamento": { "metodo": "pix" }
+}
